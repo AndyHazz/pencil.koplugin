@@ -28,6 +28,7 @@ local KEY_RELEASE = 0
 local TOOL_TYPE_FINGER = 0
 local TOOL_TYPE_PEN    = 1
 local TOOL_TYPE_ERASER = 2
+local TOOL_TYPE_HIGHLIGHTER = 3
 
 -- For debug logging of ev.type
 local linux_evdev_type_map = {
@@ -494,6 +495,10 @@ function Input:routeStylusEvents()
             -- Based on eraser detection pattern from eraser.koplugin by SimonLiu
             if self.kobo_eraser_active and slot.tool == TOOL_TYPE_PEN then
                 slot.tool = TOOL_TYPE_ERASER
+            elseif self.kobo_highlighter_active and slot.tool == TOOL_TYPE_PEN then
+                -- Side button held during pen contact → promote to HIGHLIGHTER.
+                -- Eraser takes priority via the branch above.
+                slot.tool = TOOL_TYPE_HIGHLIGHTER
             end
 
             logger.dbg("Input:routeStylusEvents: stylus detected in slot", slot.slot,
@@ -742,6 +747,15 @@ function Input:handleKeyBoardEv(ev)
     -- We just track the state here; routeStylusEvents will use it
     if ev.code == C.BTN_STYLUS then
         self.kobo_eraser_active = (ev.value == 1)
+    end
+
+    -- Track side-button state via BTN_STYLUS2 (code 332) on Kobo.
+    -- Pairs with kobo_eraser_active above; routeStylusEvents will promote
+    -- slot.tool from PEN to HIGHLIGHTER while this is held so downstream
+    -- handlers (e.g. the pencil plugin's text-highlight hook) can react.
+    -- Based on pattern from PR #49 by CharlieQLe.
+    if ev.code == C.BTN_STYLUS2 then
+        self.kobo_highlighter_active = (ev.value == 1)
     end
 
     -- Handle stylus tool type for all protocols (pen tip vs eraser end)
